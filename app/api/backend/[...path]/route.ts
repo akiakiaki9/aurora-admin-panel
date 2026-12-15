@@ -15,9 +15,16 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (contentType) headers.set("content-type", contentType);
 
   if (!["GET", "HEAD"].includes(method)) {
-    const csrf = request.cookies.get("csrftoken")?.value;
+    const csrf =
+      request.headers.get("x-csrftoken") ||
+      request.cookies.get("csrftoken")?.value;
     if (csrf) headers.set("x-csrftoken", csrf);
   }
+
+  const origin = request.headers.get("origin");
+  if (origin) headers.set("origin", origin);
+  const referer = request.headers.get("referer");
+  if (referer) headers.set("referer", referer);
 
   const body = ["GET", "HEAD"].includes(method)
     ? undefined

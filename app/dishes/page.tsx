@@ -11,13 +11,13 @@ type Dish = {
   name_ru: string; name_en: string; name_uz: string;
   description_ru: string; description_en: string; description_uz: string;
   price: string; weight: string; sort_order: number;
-  is_active: boolean; is_available: boolean; media: Media[];
+  is_active: boolean; is_available: boolean; is_spicy: boolean; media: Media[];
 };
 
 const emptyDish = {
   category: 0, name_ru: "", name_en: "", name_uz: "",
   description_ru: "", description_en: "", description_uz: "",
-  price: "", weight: "", sort_order: 0, is_active: true, is_available: true,
+  price: "", weight: "", sort_order: 0, is_active: true, is_available: true, is_spicy: false,
 };
 
 export default function DishesPage() {
@@ -162,7 +162,7 @@ export default function DishesPage() {
             </div>
             <div className="dish-card-body">
               <div className="dish-title"><div><span>{dish.category_name}</span><h3>{dish.name_ru}</h3></div><b>{dish.price} сум</b></div>
-              <div className="badges"><span className={dish.is_available ? "badge success" : "badge"}>{dish.is_available ? "В наличии" : "Нет в наличии"}</span>{!dish.is_active && <span className="badge">Скрыто</span>}</div>
+              <div className="badges"><span className={dish.is_available ? "badge success" : "badge"}>{dish.is_available ? "В наличии" : "Нет в наличии"}</span>{dish.is_spicy && <span className="badge">Острое</span>} {!dish.is_active && <span className="badge">Скрыто</span>}</div>
               <div className="card-actions">
                 <button onClick={() => openEdit(dish)}><FiEdit2 /> Изменить</button>
                 <button className="danger-icon" onClick={() => remove(dish)} aria-label="Удалить"><FiTrash2 /></button>
@@ -191,6 +191,7 @@ export default function DishesPage() {
               <label className="span-2">Описание UZ<textarea value={form.description_uz} onChange={(e) => setForm({ ...form, description_uz: e.target.value })} /></label>
               <label className="check"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Активно</label>
               <label className="check"><input type="checkbox" checked={form.is_available} onChange={(e) => setForm({ ...form, is_available: e.target.checked })} /> Доступно</label>
+              <label className="check"><input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} /> Острое блюдо</label>
               {editing && (
                 <div className="span-2 media-editor">
                   <div className="section-title"><div><b>Медиа</b><span>Фото и видео</span></div><label className="upload-button"><FiUpload /> Загрузить<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" disabled={uploading} onChange={(e) => e.target.files?.[0] && uploadMedia(editing.id, e.target.files[0])} /></label></div>

@@ -4,7 +4,7 @@ import Shell from "../../components/Shell";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { FiEdit2, FiPlus, FiSearch, FiTrash2, FiImage, FiUpload, FiX, FiVideo } from "react-icons/fi";
 
-type Category = { id: number; name_ru: string };
+type Category = { id: number; name_ru: string; is_active: boolean };
 type Media = { id: number; media_type: "image"|"video"; file: string; file_url: string; is_primary: boolean };
 type Dish = {
   id: number; category: number; category_name: string;
@@ -41,7 +41,8 @@ export default function DishesPage() {
     setDishes(Array.isArray(dishData) ? dishData : dishData.results ?? []);
     if (categoryResponse) {
       const categoryData = await categoryResponse.json();
-      setCategories(Array.isArray(categoryData) ? categoryData : categoryData.results ?? []);
+      const items: Category[] = Array.isArray(categoryData) ? categoryData : categoryData.results ?? [];
+      setCategories(items.filter((category) => category.is_active));
     }
     if (editing) {
       const refreshed = (Array.isArray(dishData) ? dishData : dishData.results ?? [])

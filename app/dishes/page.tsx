@@ -17,7 +17,7 @@ type Dish = {
 const emptyDish = {
   category: 0, name_ru: "", name_en: "", name_uz: "",
   description_ru: "", description_en: "", description_uz: "",
-  price: "", weight: "", sort_order: 0, is_active: true, is_available: true, is_spicy: false, is_new: false,
+  price: "", weight: "", sort_order: 0, is_active: true, is_available: true, is_spicy: false, is_new: true,
 };
 
 export default function DishesPage() {

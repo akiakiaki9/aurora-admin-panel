@@ -50,6 +50,13 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   }
 
   const data = await upstream.arrayBuffer();
+  if (upstream.status === 204 || upstream.status === 304) {
+    return new NextResponse(null, {
+      status: upstream.status,
+      headers: responseHeaders,
+    });
+  }
+
   return new NextResponse(data, {
     status: upstream.status,
     headers: responseHeaders,

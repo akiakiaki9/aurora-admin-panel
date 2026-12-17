@@ -2,7 +2,7 @@
 
 import Shell from "../../components/Shell";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { FiEdit2, FiPlus, FiSearch, FiTrash2, FiImage, FiUpload, FiX } from "react-icons/fi";
+import { FiEdit2, FiPlus, FiSearch, FiTrash2, FiImage, FiUpload, FiX, FiVideo } from "react-icons/fi";
 
 type Category = { id: number; name_ru: string };
 type Media = { id: number; media_type: "image"|"video"; file: string; file_url: string; is_primary: boolean };
@@ -11,13 +11,13 @@ type Dish = {
   name_ru: string; name_en: string; name_uz: string;
   description_ru: string; description_en: string; description_uz: string;
   price: string; weight: string; sort_order: number;
-  is_active: boolean; is_available: boolean; is_spicy: boolean; media: Media[];
+  is_active: boolean; is_available: boolean; is_spicy: boolean; is_new: boolean; media: Media[];
 };
 
 const emptyDish = {
   category: 0, name_ru: "", name_en: "", name_uz: "",
   description_ru: "", description_en: "", description_uz: "",
-  price: "", weight: "", sort_order: 0, is_active: true, is_available: true, is_spicy: false,
+  price: "", weight: "", sort_order: 0, is_active: true, is_available: true, is_spicy: false, is_new: false,
 };
 
 export default function DishesPage() {
@@ -32,21 +32,24 @@ export default function DishesPage() {
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
 
-  async function load() {
+  async function load(includeCategories = false) {
     const [dishResponse, categoryResponse] = await Promise.all([
-      fetch("/api/backend/dishes/"), fetch("/api/backend/categories/")
+      fetch("/api/backend/dishes/"),
+      includeCategories ? fetch("/api/backend/categories/") : Promise.resolve(null),
     ]);
     const dishData = await dishResponse.json();
-    const categoryData = await categoryResponse.json();
     setDishes(Array.isArray(dishData) ? dishData : dishData.results ?? []);
-    setCategories(Array.isArray(categoryData) ? categoryData : categoryData.results ?? []);
+    if (categoryResponse) {
+      const categoryData = await categoryResponse.json();
+      setCategories(Array.isArray(categoryData) ? categoryData : categoryData.results ?? []);
+    }
     if (editing) {
       const refreshed = (Array.isArray(dishData) ? dishData : dishData.results ?? [])
         .find((dish: Dish) => dish.id === editing.id);
       if (refreshed) setEditing(refreshed);
     }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(true); }, []);
 
   const filtered = useMemo(() => {
     let result = dishes.filter((dish) =>
@@ -154,13 +157,10 @@ export default function DishesPage() {
         {filtered.map((dish) => (
           <article className="dish-card" key={dish.id}>
             <div className="dish-media">
-              {dish.media.find((m) => m.is_primary) ? (
-                dish.media.find((m) => m.is_primary)?.media_type === "video"
-                  ? <video src={dish.media.find((m) => m.is_primary)?.file_url} controls />
-                  : <img src={dish.media.find((m) => m.is_primary)?.file_url} alt={dish.name_ru} />
-              ) : <div className="media-placeholder"><FiImage /></div>}
+              <DishCardMedia dish={dish} />
             </div>
             <div className="dish-card-body">
+              {dish.is_new && <div className="new-ribbon">NEW</div>}
               <div className="dish-title"><div><span>{dish.category_name}</span><h3>{dish.name_ru}</h3></div><b>{dish.price} сум</b></div>
               <div className="badges"><span className={dish.is_available ? "badge success" : "badge"}>{dish.is_available ? "В наличии" : "Нет в наличии"}</span>{dish.is_spicy && <span className="badge">Острое</span>} {!dish.is_active && <span className="badge">Скрыто</span>}</div>
               <div className="card-actions">
@@ -192,10 +192,11 @@ export default function DishesPage() {
               <label className="check"><input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} /> Активно</label>
               <label className="check"><input type="checkbox" checked={form.is_available} onChange={(e) => setForm({ ...form, is_available: e.target.checked })} /> Доступно</label>
               <label className="check"><input type="checkbox" checked={form.is_spicy} onChange={(e) => setForm({ ...form, is_spicy: e.target.checked })} /> Острое блюдо</label>
+              <label className="check new-toggle"><input type="checkbox" checked={form.is_new} onChange={(e) => setForm({ ...form, is_new: e.target.checked })} /> NEW</label>
               {editing && (
                 <div className="span-2 media-editor">
                   <div className="section-title"><div><b>Медиа</b><span>Фото и видео</span></div><label className="upload-button"><FiUpload /> Загрузить<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" disabled={uploading} onChange={(e) => e.target.files?.[0] && uploadMedia(editing.id, e.target.files[0])} /></label></div>
-                  <div className="media-list">{editing.media.map((media) => <div className="media-item" key={media.id}>{media.media_type === "video" ? <video src={media.file_url} controls /> : <img src={media.file_url} alt="" />}<button type="button" className={media.is_primary ? "primary-media" : ""} onClick={() => setPrimaryMedia(media.id)} aria-label="Сделать главным">{media.is_primary ? "★" : "☆"}</button><button type="button" onClick={() => deleteMedia(media.id)}><FiTrash2 /></button></div>)}</div>
+                  <div className="media-list">{editing.media.map((media) => <div className="media-item" key={media.id}>{media.media_type === "video" ? <video src={media.file_url} preload="none" controls /> : <img src={media.file_url} loading="lazy" decoding="async" alt="" />}<button type="button" className={media.is_primary ? "primary-media" : ""} onClick={() => setPrimaryMedia(media.id)} aria-label="Сделать главным">{media.is_primary ? "★" : "☆"}</button><button type="button" onClick={() => deleteMedia(media.id)}><FiTrash2 /></button></div>)}</div>
                 </div>
               )}
               <div className="modal-actions span-2"><button type="button" className="secondary" onClick={() => setModal(false)}>Отмена</button><button type="submit" className="primary">{editing ? "Сохранить" : "Создать блюдо"}</button></div>
@@ -204,6 +205,34 @@ export default function DishesPage() {
         </div>
       )}
     </Shell>
+  );
+}
+
+function DishCardMedia({ dish }: { dish: Dish }) {
+  const [showVideo, setShowVideo] = useState(false);
+  const primary = dish.media.find((media) => media.is_primary);
+  const image = primary?.media_type === "image"
+    ? primary
+    : dish.media.find((media) => media.media_type === "image");
+  const video = primary?.media_type === "video"
+    ? primary
+    : dish.media.find((media) => media.media_type === "video");
+
+  return (
+    <>
+      {showVideo && video ? (
+        <video className="dish-card-video" src={video.file_url} preload="metadata" controls />
+      ) : image ? (
+        <img className="dish-card-image" src={image.file_url} alt={dish.name_ru} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+      ) : (
+        <div className="media-placeholder"><FiImage /></div>
+      )}
+      {video && (
+        <button type="button" className="video-preview-toggle" onClick={() => setShowVideo((visible) => !visible)}>
+          <FiVideo /> {showVideo ? "Фото" : "Видео"}
+        </button>
+      )}
+    </>
   );
 }
 

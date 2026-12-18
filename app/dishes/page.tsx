@@ -30,6 +30,7 @@ export default function DishesPage() {
   const [editing, setEditing] = useState<Dish | null>(null);
   const [form, setForm] = useState<any>(emptyDish);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [uploading, setUploading] = useState(false);
 
   async function load(includeCategories = false) {
@@ -104,41 +105,56 @@ export default function DishesPage() {
     await load();
   }
 
-  async function uploadMedia(dishId: number, file: File) {
+  async function uploadMedia(dishId: number, file: File, mediaType: Media["media_type"]) {
+    const fileType = file.type.startsWith("video/") || file.name.toLowerCase().endsWith(".mp4") ? "video" : "image";
+    if (fileType !== mediaType) return setError(mediaType === "video" ? "Выберите видео MP4." : "Выберите файл фотографии.");
+    if (mediaType === "video" && file.type !== "video/mp4") return setError("Для видео разрешён только MP4.");
+    if (mediaType === "image" && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return setError("Для фото разрешены JPG, PNG и WebP.");
     if (file.size > 100 * 1024 * 1024) return setError("Размер файла не должен превышать 100 МБ.");
     setUploading(true);
     setError("");
-    const formData = new FormData();
-    formData.append("dish", String(dishId));
-    formData.append("media_type", file.type.startsWith("video") ? "video" : "image");
-    formData.append("file", file);
-    formData.append("sort_order", "0");
-    formData.append("is_primary", "false");
-    const response = await fetch("/api/backend/dish-media/", { method: "POST", body: formData });
-    if (!response.ok) {
-      const data = await response.json();
-      setError(data.file?.[0] || data.error || "Не удалось загрузить файл.");
-    }
-    setUploading(false);
-    await load();
-  }
-
-  async function deleteMedia(mediaId: number) {
-    await fetch(`/api/backend/dish-media/${mediaId}/`, { method: "DELETE" });
-    await load();
-  }
-
-  async function setPrimaryMedia(mediaId: number) {
-    if (!editing) return;
-    setUploading(true);
-    for (const media of editing.media) {
-      await fetch(`/api/backend/dish-media/${media.id}/`, {
-        method: "PATCH",
+    setSuccess("");
+    try {
+      const tokenResponse = await fetch("/api/backend/media-upload-token/", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ is_primary: media.id === mediaId }),
+        body: JSON.stringify({ dish: dishId, media_type: mediaType }),
       });
+      const tokenData = await tokenResponse.json().catch(() => ({}));
+      if (!tokenResponse.ok || !tokenData.token || !tokenData.upload_url) {
+        throw new Error(tokenData.error || tokenData.detail || "Не удалось начать загрузку файла.");
+      }
+
+      const formData = new FormData();
+      formData.append("dish", String(dishId));
+      formData.append("media_type", mediaType);
+      formData.append("file", file);
+      formData.append("sort_order", "0");
+      formData.append("is_primary", "true");
+      const response = await fetch(tokenData.upload_url, {
+        method: "POST",
+        headers: { Authorization: `MediaUpload ${tokenData.token}` },
+        body: formData,
+        credentials: "omit",
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.file?.[0] || data.detail || data.error || `Не удалось загрузить файл (HTTP ${response.status}).`);
+      }
+      setSuccess(mediaType === "video" ? "Видео сохранено и заменило прежнее. Опубликуйте меню, чтобы планшеты получили обновление." : "Фотография сохранена и заменила прежнюю. Опубликуйте меню, чтобы планшеты получили обновление.");
+      await load();
+    } catch (uploadError) {
+      setError(uploadError instanceof Error ? uploadError.message : "Не удалось загрузить файл. Проверьте соединение с API.");
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
+  }
+
+  async function deleteMedia(mediaId: number, mediaType: Media["media_type"]) {
+    setError(""); setSuccess("");
+    const response = await fetch(`/api/backend/dish-media/${mediaId}/`, { method: "DELETE" });
+    if (!response.ok) { setError("Не удалось удалить файл."); return; }
+    setSuccess(mediaType === "video" ? "Видео удалено. Опубликуйте меню, чтобы изменения дошли до планшетов." : "Фотография удалена. Опубликуйте меню, чтобы изменения дошли до планшетов.");
     await load();
   }
 
@@ -179,6 +195,7 @@ export default function DishesPage() {
           <div className="modal wide-modal">
             <div className="modal-head"><div><p className="eyebrow">{editing ? "РЕДАКТИРОВАНИЕ" : "НОВОЕ БЛЮДО"}</p><h2>{editing ? editing.name_ru : "Добавить блюдо"}</h2></div><button className="icon-button" onClick={() => setModal(false)}><FiX /></button></div>
             {error && <div className="alert error">{error}</div>}
+            {success && <div className="alert success">{success}</div>}
             <form onSubmit={save} className="form-grid">
               <label className="span-2">Категория<select value={form.category} onChange={(e) => setForm({ ...form, category: Number(e.target.value) })}><option value="0">Выберите категорию</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name_ru}</option>)}</select></label>
               <label>Название RU<input value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} /></label>
@@ -196,8 +213,13 @@ export default function DishesPage() {
               <label className="check new-toggle"><input type="checkbox" checked={form.is_new} onChange={(e) => setForm({ ...form, is_new: e.target.checked })} /> NEW</label>
               {editing && (
                 <div className="span-2 media-editor">
-                  <div className="section-title"><div><b>Медиа</b><span>Фото и видео</span></div><label className="upload-button"><FiUpload /> Загрузить<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" disabled={uploading} onChange={(e) => e.target.files?.[0] && uploadMedia(editing.id, e.target.files[0])} /></label></div>
-                  <div className="media-list">{editing.media.map((media) => <div className="media-item" key={media.id}>{media.media_type === "video" ? <video src={media.file_url} preload="none" controls /> : <img src={media.file_url} loading="lazy" decoding="async" alt="" />}<button type="button" className={media.is_primary ? "primary-media" : ""} onClick={() => setPrimaryMedia(media.id)} aria-label="Сделать главным">{media.is_primary ? "★" : "☆"}</button><button type="button" onClick={() => deleteMedia(media.id)}><FiTrash2 /></button></div>)}</div>
+                  {(["image", "video"] as const).map((type) => {
+                    const current = editing.media.find((media) => media.media_type === type);
+                    return <div className="media-type-row" key={type}>
+                      <div className="section-title"><div><b>{type === "video" ? "Видео" : "Фотография"}</b><span>{current ? "Текущий файл" : "Файл не загружен"}</span></div><label className="upload-button"><FiUpload /> {current ? "Заменить" : "Загрузить"}<input type="file" accept={type === "video" ? "video/mp4,.mp4" : "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"} disabled={uploading} onChange={(e) => { if (e.target.files?.[0]) uploadMedia(editing.id, e.target.files[0], type); e.currentTarget.value = ""; }} /></label></div>
+                      {current && <div className="media-item">{type === "video" ? <video src={current.file_url} preload="metadata" controls /> : <img src={current.file_url} loading="lazy" decoding="async" alt="Текущая фотография блюда" />}<button type="button" disabled={uploading} onClick={() => deleteMedia(current.id, type)} aria-label="Удалить файл"><FiTrash2 /></button></div>}
+                    </div>;
+                  })}
                 </div>
               )}
               <div className="modal-actions span-2"><button type="button" className="secondary" onClick={() => setModal(false)}>Отмена</button><button type="submit" className="primary">{editing ? "Сохранить" : "Создать блюдо"}</button></div>
@@ -211,24 +233,21 @@ export default function DishesPage() {
 
 function DishCardMedia({ dish }: { dish: Dish }) {
   const [showVideo, setShowVideo] = useState(false);
-  const primary = dish.media.find((media) => media.is_primary);
-  const image = primary?.media_type === "image"
-    ? primary
-    : dish.media.find((media) => media.media_type === "image");
-  const video = primary?.media_type === "video"
-    ? primary
-    : dish.media.find((media) => media.media_type === "video");
+  const image = dish.media.find((media) => media.media_type === "image");
+  const video = dish.media.find((media) => media.media_type === "video");
 
   return (
     <>
       {showVideo && video ? (
+        <video className="dish-card-video" src={video.file_url} preload="metadata" controls />
+      ) : video ? (
         <video className="dish-card-video" src={video.file_url} preload="metadata" controls />
       ) : image ? (
         <img className="dish-card-image" src={image.file_url} alt={dish.name_ru} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.style.display = "none"; }} />
       ) : (
         <div className="media-placeholder"><FiImage /></div>
       )}
-      {video && (
+      {video && image && (
         <button type="button" className="video-preview-toggle" onClick={() => setShowVideo((visible) => !visible)}>
           <FiVideo /> {showVideo ? "Фото" : "Видео"}
         </button>

@@ -57,6 +57,13 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     });
   }
 
+  if (upstream.ok && path.join("/") === "media-upload-token") {
+    const payload = JSON.parse(new TextDecoder().decode(data));
+    const publicApiUrl = process.env.DJANGO_PUBLIC_API_URL || API_URL;
+    payload.upload_url = new URL("/api/dish-media/", publicApiUrl).toString();
+    return NextResponse.json(payload, { status: upstream.status, headers: responseHeaders });
+  }
+
   return new NextResponse(data, {
     status: upstream.status,
     headers: responseHeaders,
